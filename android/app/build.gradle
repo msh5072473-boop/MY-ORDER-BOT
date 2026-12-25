@@ -1,1 +1,66 @@
+plugins {
+    id 'com.android.application'
+}
 
+// Release signing (the keystore + passwords live in ../signing.properties,
+// which is delivered privately to the app owner together with the APKs and
+// must be kept safe: without it, future updates cannot be signed with the
+// same key). If the file is missing, the release build stays unsigned.
+def signingProps = new Properties()
+def signingFile = rootProject.file('signing.properties')
+if (signingFile.exists()) {
+    signingFile.withInputStream { signingProps.load(it) }
+}
+
+android {
+    namespace 'com.bsorderautomation.app'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.bsorderautomation.app"
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName "1.0.0"
+    }
+
+    signingConfigs {
+        if (signingFile.exists()) {
+            release {
+                storeFile rootProject.file(signingProps['storeFile'])
+                storePassword signingProps['storePassword']
+                keyAlias signingProps['keyAlias']
+                keyPassword signingProps['keyPassword']
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            if (signingFile.exists()) {
+                signingConfig signingConfigs.release
+            }
+            minifyEnabled false
+            shrinkResources false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+// Align the Kotlin standard library pulled in transitively by AndroidX so
+// its modules do not clash at dex time (duplicate-class errors).
+configurations.all {
+    resolutionStrategy {
+        force 'org.jetbrains.kotlin:kotlin-stdlib:1.8.22',
+              'org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.8.22',
+              'org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.8.22'
+    }
+}
+
+dependencies {
+    implementation 'androidx.appcompat:appcompat:1.7.0'
+}
