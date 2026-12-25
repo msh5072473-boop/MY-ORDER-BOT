@@ -1,0 +1,18 @@
+# Dependencies and build output
+node_modules/
+android/.gradle/
+android/app/build/
+android/build/
+dist/
+
+# Local server data and secrets — NEVER commit these
+server/.env
+server/data/
+android/local.properties
+android/signing.properties
+android/*.keystore
+android/*.jks
+
+# OS / editor noise
+.DS_Store
+*.log
