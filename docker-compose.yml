@@ -1,0 +1,18 @@
+services:
+  server:
+    build: .
+    container_name: bs-order-automation
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      # Generate your own values (see .env.example). Keep them stable.
+      SETUP_CODE: "${SETUP_CODE:?SETUP_CODE is required - see .env.example}"
+      ENCRYPTION_KEY: "${ENCRYPTION_KEY:?ENCRYPTION_KEY is required - see .env.example}"
+      COOKIE_SECURE: "${COOKIE_SECURE:-false}"
+      NODE_ENV: production
+    volumes:
+      - bs-data:/data
+
+volumes:
+  bs-data:
