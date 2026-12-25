@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BS Order Automation</title>
+<style>
+  :root{--bg:#f4f6fb;--card:#fff;--line:#e2e8f0;--ink:#0f172a;--muted:#64748b;--brand:#4f46e5;--ok:#059669;--bad:#dc2626;--warn:#d97706}
+  *{box-sizing:border-box} body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;background:var(--bg);color:var(--ink)}
+  header.top{background:#111827;color:#fff;padding:12px 16px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:20}
+  header.top .title{font-weight:800;font-size:17px} header.top .sub{font-size:12px;color:#9ca3af}
+  nav.tabs{display:flex;gap:6px;overflow-x:auto;background:#fff;border-bottom:1px solid var(--line);padding:8px 10px;position:sticky;top:57px;z-index:19}
+  nav.tabs button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:8px 13px;font-weight:700;font-size:13px;white-space:nowrap;cursor:pointer;color:#334155}
+  nav.tabs button.active{background:var(--brand);border-color:var(--brand);color:#fff}
+  main{max-width:980px;margin:16px auto;padding:0 12px 80px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px}
+  h1{font-size:20px;margin:4px 0 12px} h2{font-size:16px;margin:0 0 10px}
+  .muted{color:var(--muted);font-size:13px} .small{font-size:12px;color:var(--muted)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+  .stat{background:#f8fafc;border:1px solid var(--line);border-radius:14px;padding:12px}
+  .stat .k{font-size:12px;color:var(--muted)} .stat .v{font-size:19px;font-weight:800;margin-top:4px}
+  .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
+  .on{background:var(--ok)} .off{background:#94a3b8} .bad{background:var(--bad)} .warn{background:var(--warn)}
+  label{display:block;font-size:13px;font-weight:700;margin:12px 0 5px}
+  input,select,textarea{width:100%;padding:11px;border:1px solid #cbd5e1;border-radius:10px;font-size:15px;background:#fff}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:10px} @media(max-width:640px){.row{grid-template-columns:1fr}}
+  .btn{background:var(--brand);color:#fff;border:0;border-radius:11px;padding:12px 16px;font-weight:800;cursor:pointer;font-size:15px}
+  .btn.secondary{background:#fff;color:#334155;border:1px solid var(--line)}
+  .btn.danger{background:#fff;color:var(--bad);border:1px solid #fecaca}
+  .btn.ok{background:var(--ok)} .btn:disabled{opacity:.55}
+  .btnrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+  .badge{display:inline-block;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:800}
+  .b-Pending{background:#e0e7ff;color:#3730a3}.b-Processing{background:#fef3c7;color:#92400e}
+  .b-Completed{background:#d1fae5;color:#065f46}.b-Cancelled{background:#e2e8f0;color:#475569}
+  .b-Failed{background:#fee2e2;color:#991b1b}.b-Needs{background:#ffedd5;color:#9a3412}
+  .order-row{padding:12px 0;border-bottom:1px solid var(--line);cursor:pointer}
+  .order-row:last-child{border-bottom:0}
+  .logbox{background:#0f172a;color:#e2e8f0;border-radius:12px;padding:12px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;max-height:340px;overflow:auto;white-space:pre-wrap}
+  .err{background:#fef2f2;border:1px solid #fecaca;color:#991b1b;border-radius:10px;padding:10px;font-size:13px;margin:10px 0}
+  .okmsg{background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;border-radius:10px;padding:10px;font-size:13px;margin:10px 0}
+  .switchrow{display:flex;align-items:center;justify-content:space-between;gap:12px}
+  .big-toggle{font-size:17px;padding:16px 22px;border-radius:14px}
+  .loginwrap{max-width:420px;margin:9vh auto;padding:0 14px}
+  .hidden{display:none!important}
+  .modalbg{position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:50;display:flex;align-items:flex-end;justify-content:center}
+  @media(min-width:700px){.modalbg{align-items:center}}
+  .modalbox{background:#fff;width:100%;max-width:760px;max-height:90vh;overflow:auto;border-radius:18px 18px 0 0;padding:18px}
+  @media(min-width:700px){.modalbox{border-radius:18px}}
+  .kv{display:grid;grid-template-columns:150px 1fr;gap:6px 12px;font-size:14px}
+  .kv dt{color:var(--muted)} .kv dd{margin:0;font-weight:600;word-break:break-all}
+  code.key{background:#f1f5f9;border:1px dashed #94a3b8;padding:8px;border-radius:8px;display:block;word-break:break-all;font-size:13px}
+  .check{display:flex;gap:8px;align-items:center;font-weight:600;font-size:14px}
+  .check input{width:auto}
+</style>
+</head>
+<body>
+
+<!-- LOGIN / SETUP -->
+<div id="authView" class="hidden">
+  <div class="loginwrap">
+    <div class="card">
+      <h1 id="authTitle">BS Order Automation</h1>
+      <p class="muted" id="authSub">Owner login</p>
+      <div id="authError"></div>
+
+      <form id="setupForm" class="hidden">
+        <p class="muted">First-time setup: enter the one-time setup code given to you when the server was deployed, then choose your own strong password. There is no default password.</p>
+        <label>Setup code</label>
+        <input id="setupCode" autocomplete="off" required>
+        <label>New password (at least 10 characters)</label>
+        <input id="setupPassword" type="password" autocomplete="new-password" required>
+        <label>Repeat password</label>
+        <input id="setupPassword2" type="password" autocomplete="new-password" required>
+        <div class="btnrow"><button class="btn" type="submit" style="flex:1">Create password &amp; log in</button></div>
+      </form>
+
+      <form id="loginForm">
+        <label>Owner password</label>
+        <input id="loginPassword" type="password" autocomplete="current-password" required>
+        <div class="btnrow"><button class="btn" type="submit" style="flex:1">Log in</button></div>
+        <p class="small" style="margin-top:12px">Locked out after too many wrong tries? Enter your setup code to unlock this device instantly:</p>
+        <label>Setup code (only for unlock)</label>
+        <input id="unlockCode" autocomplete="off">
+        <div class="btnrow"><button class="btn secondary" type="button" id="unlockBtn">Unlock with setup code</button></div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- APP -->
+<div id="appView" class="hidden">
+  <header class="top">
+    <div>
+      <div class="title">BS Order Automation</div>
+      <div class="sub" id="topStatusLine">Loading…</div>
+    </div>
+    <button class="btn secondary" id="logoutBtn" type="button" style="padding:8px 12px">Logout</button>
+  </header>
+
+  <nav class="tabs" id="tabs">
+    <button data-view="dashboard" class="active">Dashboard</button>
+    <button data-view="orders">Orders</button>
+    <button data-view="automation">Automation</button>
+    <button data-view="test">Test Mode</button>
+    <button data-view="settings">Settings</button>
+    <button data-view="apikeys">Website API</button>
+    <button data-view="logs">Logs &amp; Alerts</button>
+  </nav>
+
+  <main>
+    <!-- DASHBOARD -->
+    <section id="view-dashboard">
+      <h1>Dashboard</h1>
+      <div class="grid" id="statusGrid"></div>
+      <div class="card" style="margin-top:14px">
+        <h2>Orders by status</h2>
+        <div class="grid" id="countsGrid"></div>
+      </div>
+      <div class="card">
+        <h2>Latest orders</h2>
+        <div id="latestOrders"><p class="muted">Loading…</p></div>
+      </div>
+      <div class="card">
+        <h2>Recent activity</h2>
+        <div class="logbox" id="dashLog">Loading…</div>
+      </div>
+    </section>
+
+    <!-- ORDERS -->
+    <section id="view-orders" class="hidden">
+      <h1>Orders</h1>
+      <div class="card">
+        <div class="row">
+          <div>
+            <label>Status filter</label>
+            <select id="orderStatusFilter">
+              <option value="">All statuses</option>
+              <option>Pending</option><option>Processing</option><option>Completed</option>
+              <option>Cancelled</option><option>Failed</option><option>Needs Review</option>
+            </select>
+          </div>
+          <div>
+            <label>Search (order ID or UID)</label>
+            <input id="orderSearch" placeholder="e.g. order id or player UID">
+          </div>
+        </div>
+        <div id="ordersList" style="margin-top:10px"><p class="muted">Loading…</p></div>
+      </div>
+      <div class="card">
+        <h2>Add an order manually</h2>
+        <p class="small">Normally orders arrive from your website through the API. This form is only for your own checking.</p>
+        <form id="manualOrderForm">
+          <div class="row">
+            <div><label>Order ID</label><input id="moOrderId" placeholder="auto if left empty"></div>
+            <div><label>Game</label><input id="moGame" required placeholder="e.g. Free Fire"></div>
+          </div>
+          <div class="row">
+            <div><label>Player UID</label><input id="moUid" required></div>
+            <div><label>Package</label><input id="moPackage" required placeholder="e.g. 100 Diamonds"></div>
+          </div>
+          <div class="row">
+            <div><label>Customer amount</label><input id="moCustomerAmount" type="number" step="0.01" min="0" required></div>
+            <div><label>Max supplier price</label><input id="moMaxPrice" type="number" step="0.01" min="0"></div>
+          </div>
+          <div class="btnrow"><button class="btn" type="submit">Add to queue</button></div>
+          <div id="manualOrderMsg"></div>
+        </form>
+      </div>
+    </section>
+
+    <!-- AUTOMATION (separate page) -->
+    <section id="view-automation" class="hidden">
+      <h1>Permanent Automation</h1>
+      <div class="card">
+        <div id="autoMsg"></div>
+        <div class="switchrow">
+          <div>
+            <div style="font-weight:800;font-size:16px" id="autoStateLabel">Automation is OFF</div>
+            <div class="muted" id="autoStateSub">No purchases will be made.</div>
+          </div>
+          <button class="btn big-toggle" id="autoToggleBtn" type="button">Turn ON</button>
+        </div>
+        <p class="small" style="margin-top:12px">
+          When ON, the server buys directly and for real — there is no test or demo behaviour,
+          and it keeps running until you turn it OFF here. You may turn it ON without running a test first.
+          Current order being processed and the queue position are shown on the Dashboard and Orders pages.
+        </p>
+      </div>
+      <div class="card">
+        <h2>Background purchase service</h2>
+        <div id="workerBox"><p class="muted">Loading…</p></div>
+      </div>
+    </section>
+
+    <!-- TEST MODE (separate page) -->
+    <section id="view-test" class="hidden">
+      <h1>Test Mode</h1>
+      <div class="card">
+        <p class="muted">Test mode follows the real steps but stops <b>before</b> the final Confirm press. Real customer orders are never changed by a test. If a site completes the purchase already at Buy Now, the result will clearly say that a real purchase happened. Always test first on a supplier account with zero balance.</p>
+        <form id="testForm">
+          <div class="row">
+            <div>
+              <label>Supplier</label>
+              <select id="testSupplier"><option value="1">Supplier 1</option><option value="2">Supplier 2</option></select>
+            </div>
+            <div><label>Game</label><input id="testGame" required placeholder="e.g. Free Fire"></div>
+          </div>
+          <div class="row">
+            <div><label>Player UID (use your own/test UID)</label><input id="testUid" required></div>
+            <div><label>Package</label><input id="testPackage" required placeholder="e.g. 100 Diamonds"></div>
+          </div>
+          <div class="row">
+            <div><label>Customer amount</label><input id="testCustomerAmount" type="number" step="0.01" min="0" required></div>
+            <div><label>Max supplier price</label><input id="testMaxPrice" type="number" step="0.01" min="0"></div>
+          </div>
+          <div class="btnrow"><button class="btn" type="submit" id="runTestBtn">Run test (stops before Confirm)</button></div>
+          <div id="testMsg"></div>
+        </form>
+      </div>
+      <div class="card" id="testResultCard" class="hidden" style="display:none">
+        <h2>Test progress &amp; result</h2>
+        <div id="testResultSummary"></div>
+        <div class="logbox" id="testLog" style="margin-top:10px">Waiting…</div>
+      </div>
+      <div class="card">
+        <h2>Previous tests</h2>
+        <div id="testHistory"><p class="muted">No tests yet.</p></div>
+      </div>
+    </section>
+
+    <!-- SETTINGS -->
+    <section id="view-settings" class="hidden">
+      <h1>Settings</h1>
+      <div id="settingsMsg"></div>
+      <form id="settingsForm">
+        <div class="card">
+          <h2>Supplier 1</h2>
+          <label class="check"><input type="checkbox" id="s1Enabled"> Enabled</label>
+          <div class="row">
+            <div><label>Name</label><input id="s1Name" placeholder="Supplier 1 name"></div>
+            <div><label>Website link (https://…)</label><input id="s1Url" placeholder="https://supplier.example.com"></div>
+          </div>
+          <div class="row">
+            <div><label>Login Gmail</label><input id="s1Gmail" autocomplete="off"></div>
+            <div><label>Supplier password <span class="small" id="s1PassHint"></span></label><input id="s1Password" type="password" autocomplete="new-password" placeholder="Leave empty to keep the saved password"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Supplier 2 (used when Supplier 1 cannot complete the order)</h2>
+          <label class="check"><input type="checkbox" id="s2Enabled"> Enabled</label>
+          <div class="row">
+            <div><label>Name</label><input id="s2Name" placeholder="Supplier 2 name"></div>
+            <div><label>Website link (https://…)</label><input id="s2Url" placeholder="https://supplier2.example.com"></div>
+          </div>
+          <div class="row">
+            <div><label>Login Gmail</label><input id="s2Gmail" autocomplete="off"></div>
+            <div><label>Supplier password <span class="small" id="s2PassHint"></span></label><input id="s2Password" type="password" autocomplete="new-password" placeholder="Leave empty to keep the saved password"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>AI</h2>
+          <p class="small">All AI instructions are built into the server code. Just choose a provider and paste your API key — the box starts empty.</p>
+          <div class="row">
+            <div>
+              <label>Provider</label>
+              <select id="aiProvider"><option value="Gemini">Google Gemini</option><option value="openai">OpenAI-compatible</option></select>
+            </div>
+            <div><label>Model (optional)</label><input id="aiModel" placeholder="gemini-2.0-flash"></div>
+          </div>
+          <div class="row">
+            <div><label>API key <span class="small" id="aiKeyHint"></span></label><input id="aiApiKey" type="password" autocomplete="new-password" placeholder="Leave empty to keep the saved key"></div>
+            <div><label>Base URL (OpenAI-compatible only)</label><input id="aiBaseUrl" placeholder="https://api.openai.com/v1"></div>
+          </div>
+          <div class="btnrow">
+            <button class="btn secondary" type="button" id="aiTestBtn">Test AI connection</button>
+          </div>
+          <div id="aiTestMsg"></div>
+        </div>
+
+        <div class="card">
+          <h2>Phone notifications — Telegram</h2>
+          <p class="small">Create a bot with @BotFather, send it a message, then paste the bot token and your chat ID here.</p>
+          <label>Telegram Chat ID</label>
+          <input id="tgChatId">
+          <label>Bot token <span class="small" id="tgHint"></span></label>
+          <input id="tgBotToken" type="password" autocomplete="new-password" placeholder="Leave empty to keep the saved token">
+          <div class="btnrow"><button class="btn secondary" type="button" id="tgTestBtn">Send test message</button></div>
+          <div id="tgTestMsg"></div>
+        </div>
+
+        <div class="btnrow"><button class="btn" type="submit">Save all settings</button></div>
+      </form>
+
+      <div class="card">
+        <h2>Change owner password</h2>
+        <form id="changePassForm">
+          <label>Current password</label><input id="cpCurrent" type="password" autocomplete="current-password" required>
+          <label>New password (at least 10 characters)</label><input id="cpNew" type="password" autocomplete="new-password" required>
+          <div class="btnrow"><button class="btn secondary" type="submit">Change password</button></div>
+          <div id="cpMsg"></div>
+        </form>
+      </div>
+    </section>
+
+    <!-- API KEYS -->
+    <section id="view-apikeys" class="hidden">
+      <h1>Website API</h1>
+      <div class="card">
+        <h2>Send orders from your website</h2>
+        <p class="small">Your website sends a POST to <code>/api/orders</code> with header <code>x-api-key: YOUR_KEY</code> and JSON:
+          <code>{"order_id":"…","game":"…","player_id":"UID","package":"100 Diamonds","customer_amount":100,"max_supplier_price":95}</code>.
+          The same order_id sent twice is accepted only once (the second is cancelled). The same UID on a new order is fine.</p>
+        <div class="row" style="margin-top:10px">
+          <div><label>New key name</label><input id="newKeyName" placeholder="My website"></div>
+          <div style="display:flex;align-items:flex-end"><button class="btn" id="createKeyBtn" type="button">Create API key</button></div>
+        </div>
+        <div id="newKeyBox" style="margin-top:12px"></div>
+      </div>
+      <div class="card">
+        <h2>Existing keys</h2>
+        <div id="apiKeysList"><p class="muted">Loading…</p></div>
+      </div>
+    </section>
+
+    <!-- LOGS -->
+    <section id="view-logs" class="hidden">
+      <h1>Logs &amp; Alerts</h1>
+      <div class="card">
+        <h2>Phone alerts (also sent to Telegram when configured)</h2>
+        <div id="notificationsList"><p class="muted">Loading…</p></div>
+        <div class="btnrow"><button class="btn secondary" id="markReadBtn" type="button">Mark all as read</button></div>
+      </div>
+      <div class="card">
+        <h2>System log</h2>
+        <div class="logbox" id="allLog">Loading…</div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- ORDER DETAIL -->
+<div id="orderModal" class="modalbg hidden">
+  <div class="modalbox">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <h2 style="margin:0" id="modalTitle">Order</h2>
+      <button class="btn secondary" id="closeModalBtn" type="button">Close</button>
+    </div>
+    <div id="modalBody" style="margin-top:12px"><p class="muted">Loading…</p></div>
+  </div>
+</div>
+
+<script>
+(function(){
+  var token = localStorage.getItem("bs_token") || "";
+  var qs = new URLSearchParams(location.search);
+  if (qs.get("token")) { token = qs.get("token"); localStorage.setItem("bs_token", token); history.replaceState({}, "", location.pathname + location.hash); }
+  var currentView = "dashboard";
+  var testPollTimer = null;
+
+  function $(id){ return document.getElementById(id); }
+  function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+  function badge(status){
+    var cls = "b-" + status.replace(" ","");
+    if (status === "Needs Review") cls = "b-Needs";
+    return '<span class="badge '+cls+'">'+esc(status)+"</span>";
+  }
+  async function api(path, options){
+    options = options || {};
+    var headers = Object.assign({"Content-Type":"application/json"}, options.headers||{});
+    if (token) headers["Authorization"] = "Bearer " + token;
+    var res = await fetch(path, Object.assign({}, options, {headers: headers}));
+    var data = null;
+    try { data = await res.json(); } catch(e){}
+    if (res.status === 401 && path.indexOf("/api/admin") === 0) { showAuth(false); }
+    if (!res.ok) throw new Error((data && data.error) || ("Request failed ("+res.status+")"));
+    return data;
+  }
+  function showAuth(setup){
+    $("authView").classList.remove("hidden");
+    $("appView").classList.add("hidden");
+    $("setupForm").classList.toggle("hidden", !setup);
+    $("loginForm").classList.toggle("hidden", !!setup);
+  }
+  function showApp(){
+    $("authView").classList.add("hidden");
+    $("appView").classList.remove("hidden");
+    refreshAll();
+  }
+  async function boot(){
+    try {
+      var st = await (await fetch("/api/auth/status")).json();
+      if (st.setupRequired) { showAuth(true); return; }
+    } catch(e){}
+    if (token) {
+      try { await api("/api/admin/status"); showApp(); return; }
+      catch(e){ token = ""; localStorage.removeItem("bs_token"); }
+    }
+    showAuth(false);
+  }
+
+  // ---- auth forms ----
+  $("setupForm").addEventListener("submit", async function(ev){
+    ev.preventDefault();
+    $("authError").innerHTML = "";
+    var p1 = $("setupPassword").value, p2 = $("setupPassword2").value;
+    if (p1 !== p2) { $("authError").innerHTML = '<div class="err">The two passwords do not match.</div>'; return; }
+    try {
+      var data = await api("/api/auth/setup", {method:"POST", body: JSON.stringify({setupCode:$("setupCode").value.trim(), password:p1})});
+      token = data.token; localStorage.setItem("bs_token", token);
+      showApp();
+    } catch(e){ $("authError").innerHTML = '<div class="err">'+esc(e.message)+"</div>"; }
+  });
+  $("loginForm").addEventListener("submit", async function(ev){
+    ev.preventDefault();
+    $("authError").innerHTML = "";
+    try {
+      var data = await api("/api/auth/login", {method:"POST", body: JSON.stringify({password:$("loginPassword").value})});
+      token = data.token; localStorage.setItem("bs_token", token);
+      showApp();
+    } catch(e){ $("authError").innerHTML = '<div class="err">'+esc(e.message)+"</div>"; }
+  });
+  $("unlockBtn").addEventListener("click", async function(){
+    $("authError").innerHTML = "";
+    try {
+      await api("/api/auth/unlock", {method:"POST", body: JSON.stringify({setupCode:$("unlockCode").value.trim()})});
+      $("authError").innerHTML = '<div class="okmsg">Unlocked. You can log in now.</div>';
+    } catch(e){ $("authError").innerHTML = '<div class="err">'+esc(e.message)+"</div>"; }
+  });
+  $("logoutBtn").addEventListener("click", function(){
+    token = ""; localStorage.removeItem("bs_token");
+    boot();
+  });
+
+  // ---- routing ----
+  function switchView(view){
+    currentView = view;
+    document.querySelectorAll("#tabs button").forEach(function(b){ b.classList.toggle("active", b.getAttribute("data-view")===view); });
+    ["dashboard","orders","automation","test","settings","apikeys","logs"].forEach(function(v){
+      $("view-"+v).classList.toggle("hidden", v!==view);
+    });
+    if (location.hash !== "#"+view) history.replaceState({}, "", "#"+view);
+    refreshAll();
+  }
+  document.querySelectorAll("#tabs button").forEach(function(b){
+    b.addEventListener("click", function(){ switchView(b.getAttribute("data-view")); });
+  });
+
+  async function refreshAll(){
+    if (!token) return;
+    if (currentView === "dashboard") await loadDashboard();
+    else if (currentView === "orders") await loadOrders();
+    else if (currentView === "automation") await loadAutomation();
+    else if (currentView === "settings") await loadSettings();
+    else if (currentView === "apikeys") await loadApiKeys();
+    else if (currentView === "logs") await loadLogs();
+    else if (currentView === "test") await loadTestHistory();
+  }
+
+  function orderRow(o){
+    return '<div class="order-row" data-order="'+esc(o.order_id)+'">'
+      + '<div style="display:flex;justify-content:space-between;gap:8px"><b>'+esc(o.order_id)+'</b>'+badge(o.status)+"</div>"
+      + '<div class="small">'+esc(o.game)+" • UID "+esc(o.player_id)+" • "+esc(o.package_name)
+      + (o.supplier_price!=null ? " • Supplier price: "+esc(o.supplier_price) : "")
+      + (o.supplier_used ? " • "+esc(o.supplier_used) : "")
+      + "<br>"+esc(o.created_at||"")+(o.fail_reason ? "<br>"+esc(o.fail_reason) : "")+"</div></div>";
+  }
+
+  async function loadDashboard(){
+    try {
+      var s = await api("/api/admin/status");
+      var dot = function(ok){ return '<span class="dot '+(ok?'on':'off')+'"></span>'; };
+      $("statusGrid").innerHTML =
+        '<div class="stat"><div class="k">Automation</div><div class="v">'+dot(s.automationEnabled)+(s.automationEnabled?"ON":"OFF")+"</div></div>"
+        + '<div class="stat"><div class="k">Background service</div><div class="v">'+dot(s.worker.alive)+(s.worker.alive?"Running":"Stopped")+"</div>"
+        + '<div class="small">Queue waiting: '+s.worker.queueLength+(s.worker.currentOrderId?"<br>Now processing: "+esc(s.worker.currentOrderId):"")+"</div></div>"
+        + '<div class="stat"><div class="k">Website API</div><div class="v">'+dot(s.apiKeysActive>0)+s.apiKeysActive+" key(s)</div></div>"
+        + '<div class="stat"><div class="k">AI</div><div class="v">'+dot(s.ai.configured)+(s.ai.configured?esc(s.ai.provider):"Not set")+"</div></div>"
+        + s.suppliers.map(function(sp,i){
+            return '<div class="stat"><div class="k">Supplier '+(i+1)+"</div><div class=\"v\" style=\"font-size:15px\">"+dot(sp.enabled && !!sp.origin)+esc(sp.name||("Supplier "+(i+1)))+"</div><div class=\"small\">"+(sp.enabled?(sp.origin?esc(sp.origin):"Link missing"):"Disabled")+"</div></div>";
+          }).join("")
+        + '<div class="stat"><div class="k">Telegram alerts</div><div class="v">'+dot(s.telegramConfigured)+(s.telegramConfigured?"Ready":"Not set")+"</div></div>";
+      $("topStatusLine").textContent = s.automationEnabled ? "Automation ON • orders are bought automatically" : "Automation OFF";
+      var statuses = ["Pending","Processing","Completed","Cancelled","Failed","Needs Review"];
+      $("countsGrid").innerHTML = statuses.map(function(st){
+        return '<div class="stat"><div class="k">'+st+'</div><div class="v">'+(s.ordersByStatus[st]||0)+"</div></div>";
+      }).join("");
+      var latest = await api("/api/admin/orders");
+      $("latestOrders").innerHTML = latest.orders.length ? latest.orders.slice(0,8).map(orderRow).join("") : '<p class="muted">No orders yet. Orders sent from your website will appear here.</p>';
+      bindOrderRows($("latestOrders"));
+      var logs = await api("/api/admin/logs");
+      $("dashLog").textContent = logs.logs.map(function(l){ return (l.created_at||"")+"  ["+(l.level||"info")+"]  "+(l.message||""); }).join("\n") || "No activity yet.";
+    } catch(e){ /* handled by api() auth redirect */ }
+  }
+
+  async function loadOrders(){
+    var status = $("orderStatusFilter").value;
+    var q = $("orderSearch").value.trim();
+    var path = "/api/admin/orders?" + (status?("status="+encodeURIComponent(status)+"&"):"") + (q?("q="+encodeURIComponent(q)):"");
+    try {
+      var data = await api(path);
+      $("ordersList").innerHTML = data.orders.length ? data.orders.map(orderRow).join("") : '<p class="muted">No orders match.</p>';
+      bindOrderRows($("ordersList"));
+    } catch(e){}
+  }
+  $("orderStatusFilter").addEventListener("change", loadOrders);
+  $("orderSearch").addEventListener("input", loadOrders);
+
+  function bindOrderRows(container){
+    container.querySelectorAll("[data-order]").forEach(function(el){
+      el.addEventListener("click", function(){ openOrder(el.getAttribute("data-order")); });
+    });
+  }
+
+  async function openOrder(orderId){
+    $("orderModal").classList.remove("hidden");
+    $("modalTitle").textContent = "Order " + orderId;
+    $("modalBody").innerHTML = '<p class="muted">Loading…</p>';
+    try {
+      var data = await api("/api/admin/orders/" + encodeURIComponent(orderId));
+      var o = data.order;
+      var html = '<dl class="kv">'
+        + "<dt>Status</dt><dd>"+badge(o.status)+"</dd>"
+        + "<dt>Game</dt><dd>"+esc(o.game)+"</dd>"
+        + "<dt>Player UID</dt><dd>"+esc(o.player_id)+"</dd>"
+        + "<dt>Package</dt><dd>"+esc(o.package_name)+"</dd>"
+        + "<dt>Customer amount</dt><dd>"+esc(o.customer_amount)+"</dd>"
+        + "<dt>Max supplier price</dt><dd>"+esc(o.max_supplier_price)+"</dd>"
+        + "<dt>Supplier used</dt><dd>"+esc(o.supplier_used||"—")+"</dd>"
+        + "<dt>Supplier price</dt><dd>"+(o.supplier_price!=null?esc(o.supplier_price):"—")+"</dd>"
+        + "<dt>Supplier ref</dt><dd>"+esc(o.supplier_order_ref||"—")+"</dd>"
+        + "<dt>Attempts</dt><dd>"+esc(o.attempts)+"</dd>"
+        + "<dt>Reason</dt><dd>"+esc(o.fail_reason||"—")+"</dd>"
+        + "<dt>Created</dt><dd>"+esc(o.created_at||"")+"</dd>"
+        + "</dl>";
+      html += '<div class="btnrow">';
+      if (o.status !== "Completed" && o.status !== "Processing" && o.status !== "Pending") {
+        html += '<button class="btn" id="modalRetryBtn" type="button">Retry (back to Pending)</button>';
+      }
+      if (o.status === "Pending" || o.status === "Failed" || o.status === "Needs Review") {
+        html += '<button class="btn danger" id="modalCancelBtn" type="button">Cancel order</button>';
+      }
+      if (o.status === "Completed") html += '<p class="small">A completed order is final and will never be sent again.</p>';
+      html += "</div>";
+      html += '<h2 style="margin-top:16px">Step-by-step log</h2><div class="logbox">'
+        + data.logs.map(function(l){ return (l.created_at||"")+"  ["+(l.level||"info")+"]  "+(l.message||""); }).join("\n")
+        + "</div>";
+      $("modalBody").innerHTML = html;
+      var retryBtn = $("modalRetryBtn"), cancelBtn = $("modalCancelBtn");
+      if (retryBtn) retryBtn.addEventListener("click", async function(){
+        await api("/api/admin/orders/"+encodeURIComponent(orderId)+"/retry", {method:"POST", body:"{}"});
+        $("orderModal").classList.add("hidden"); loadOrders();
+      });
+      if (cancelBtn) cancelBtn.addEventListener("click", async function(){
+        await api("/api/admin/orders/"+encodeURIComponent(orderId)+"/cancel", {method:"POST", body:"{}"});
+        $("orderModal").classList.add("hidden"); loadOrders();
+      });
+    } catch(e){
+      $("modalBody").innerHTML = '<div class="err">'+esc(e.message)+"</div>";
+    }
+  }
+  $("closeModalBtn").addEventListener("click", function(){ $("orderModal").classList.add("hidden"); });
+  $("orderModal").addEventListener("click", function(ev){ if (ev.target === $("orderModal")) $("orderModal").classList.add("hidden"); });
+
+  $("manualOrderForm").addEventListener("submit", async function(ev){
+    ev.preventDefault();
+    $("manualOrderMsg").innerHTML = "";
+    try {
+      await api("/api/admin/orders", {method:"POST", body: JSON.stringify({
+        order_id: $("moOrderId").value.trim(),
+        game: $("moGame").value.trim(),
+        player_id: $("moUid").value.trim(),
+        package: $("moPackage").value.trim(),
+        customer_amount: Number($("moCustomerAmount").value),
+        max_supplier_price: Number($("moMaxPrice").value || $("moCustomerAmount").value)
+      })});
+      $("manualOrderMsg").innerHTML = '<div class="okmsg">Order added to the queue.</div>';
+      loadOrders();
+    } catch(e){ $("manualOrderMsg").innerHTML = '<div class="err">'+esc(e.message)+"</div>"; }
+  });
+
+  // ---- automation page ----
+  async function loadAutomation(){
+    try {
+      var data = await api("/api/admin/automation");
+      var on = data.enabled;
+      $("autoStateLabel").textContent = on ? "Automation is ON" : "Automation is OFF";
+      $("autoStateSub").textContent = on ? "Real purchases are being made directly." : "No purchases will be made.";
+      var btn = $("autoToggleBtn");
+      btn.textContent = on ? "Turn OFF" : "Turn ON";
+      btn.className = "btn big-toggle " + (on ? "danger" : "ok");
+      var w = data.worker;
+      $("workerBox").innerHTML = '<dl class="kv">'
+        + "<dt>Service</dt><dd>"+(w.running?"Running":"Stopped")+"</dd>"
+        + "<dt>Queue waiting</dt><dd>"+w.queueLength+"</dd>"
+        + "<dt>Processing now</dt><dd>"+esc(w.currentOrderId||"—")+"</dd>"
+        + "<dt>Uptime</dt><dd>"+Math.floor(w.uptimeSeconds/60)+" min</dd>"
+        + "</dl>";
+    } catch(e){}
+  }
+  $("autoToggleBtn").addEventListener("click", async function(){
+    $("autoMsg").innerHTML = "";
+    try {
+      var cur = await api("/api/admin/automation");
+      var next = !cur.enabled;
+      var data = await api("/api/admin/automation", {method:"PUT", body: JSON.stringify({enabled: next})});
+      $("autoMsg").innerHTML = '<div class="'+(data.enabled?"okmsg":"err")+'">'+(data.enabled
+        ? "Automation is ON. Real purchases will now be made directly, until you turn it OFF."
+        : "Automation is OFF. No new purchases will be started.")+"</div>";
+      loadAutomation();
+    } catch(e){ $("autoMsg").innerHTML = '<div class="err">'+esc(e.message)+"</div>"; }
+  });
+
+  // ---- test mode page ----
+  async function loadTestHistory(){
+    try {
+      var data = await api("/api/admin/test-runs");
+      $("testHistory").innerHTML = data.testRuns.length ? data.testRuns.map(function(t){
+        return '<div class="order-row"><b>#'+t.id+" • "+esc(t.game)+" • "+esc(t.package_name)+'</b> <span class="badge b-Processing">'+esc(t.status)+"</span>"
+          + '<div class="small">Supplier '+t.supplier_slot+" • UID "+esc(t.player_id)+" • "+esc(t.created_at||"")
+          + (t.detail? "<br>"+esc(t.detail):"")+"</div></div>";
+      }).join("") : '<p class="muted">No tests yet.</p>';
+    } catch(e){}
+  }
+  $("testForm").addEventListener("submit", async function(ev){
+    ev.preventDefault();
+    $("testMsg").innerHTML = "";
+    $("testResultCard").style.display = "block";
+    $("testResultSummary").innerHTML = '<p class="muted">Running…</p>';
+    $("testLog").textContent = "Starting test…";
+    if (testPollTimer) clearInterval(testPollTimer);
+    try {
+      var data = await api("/api/admin/test-runs", {method:"POST", body: JSON.stringify({
+        supplierSlot: Number($("testSupplier").value),
+        game: $("testGame").value.trim(),
+        player_id: $("testUid").value.trim(),
+        package: $("testPackage").value.trim(),
+        customer_amount: Number($("testCustomerAmount").value),
+        max_supplier_price: Number($("testMaxPrice").value || $("testCustomerAmount").value)
+      })});
+      var runId = data.testRun.id;
+      var poll = async function(){
+        try {
+          var r = await api("/api/admin/test-runs/" + runId);
+          $("testLog").textContent = r.steps.map(function(s){ return (s.at||"")+"  ["+(s.level||"info")+"]  "+s.message; }).join("\n") || "Waiting for steps…";
+          $("testLog").scrollTop = $("testLog").scrollHeight;
+          $("testResultSummary").innerHTML = "<b>Status:</b> "+esc(r.testRun.status)
+            + (r.testRun.detail ? '<div class="small" style="margin-top:6px">'+esc(r.testRun.detail)+"</div>" : "");
+          if (r.testRun.status !== "Running") {
+            clearInterval(testPollTimer); testPollTimer = null;
+            loadTestHistory();
+          }
+        } catch(e){}
+      };
+      poll();
+      testPollTimer = setInterval(poll, 2500);
+    } catch(e){
+      $("testMsg").innerHTML = '<div class="err">'+esc(e.message)+"</div>";
+      $("testResultCard").style.display = "none";
+    }
+  });
+
+  // ---- settings page ----
+  async function loadSettings(){
+    try {
+      var s = await api("/api/admin/settings");
+      var a = s.suppliers[0] || {}, b = s.suppliers[1] || {};
+      $("s1Enabled").checked = !!a.enabled; $("s1Name").value = a.name||""; $("s1Url").value = a.url||""; $("s1Gmail").value = a.gmail||"";
+      $("s1PassHint").textContent = a.hasPassword ? "(saved — leave empty to keep)" : "(not saved yet)";
+      $("s2Enabled").checked = !!b.enabled; $("s2Name").value = b.name||""; $("s2Url").value = b.url||""; $("s2Gmail").value = b.gmail||"";
+      $("s2PassHint").textContent = b.hasPassword ? "(saved — leave empty to keep)" : "(not saved yet)";
+      $("aiProvider").value = s.ai.provider;
+      $("aiModel").value = s.ai.model||"";
+      $("aiBaseUrl").value = s.ai.baseUrl||"";
+      $("aiKeyHint").textContent = s.ai.hasApiKey ? "(saved — leave empty to keep)" : "(not saved yet)";
+      $("tgChatId").value = s.telegram.chatId||"";
+      $("tgHint").textContent = s.telegram.hasBotToken ? "(saved — leave empty to keep)" : "(not saved yet)";
+    } catch(e){}
+  }
+  $("settingsForm").addEventListener("submit", async function(ev){
+    ev.preventDefault();
+    $("settingsMsg").innerHTML = "";
+    try {
+      await api("/api/admin/settings", {method:"PUT", body: JSON.stringify({
+        supplier1:{ name:$("s1Name").value, url:$("s1Url").value, enabled:$("s1Enabled").checked, gmail:$("s1Gmail").value, password:$("s1Password").value },
+        supplier2:{ name:$("s2Name").value, url:$("s2Url").value, enabled:$("s2Enabled").checked, gmail:$("s2Gmail").value, password:$("s2Password").value },
+        ai:{ provider:$("aiProvider").value, model:$("aiModel").value, baseUrl:$("aiBaseUrl").value, apiKey:$("aiApiKey").value },
+        telegram:{ chatId:$("tgChatId").value, botToken:$("tgBotToken").value }
+      })});
+      $("s1Password").value = ""; $("s2Password").value = ""; $("aiApiKey").value = ""; $("tgBotToken").value = "";
+      $("settingsMsg").innerHTML = '<div class="okmsg">Settings saved. Passwords and keys are stored encrypted on the server and are never shown again here.</div>';
+      loadSettings();
+    } catch(e){ $("settingsMsg").innerHTML = '<div class="err">'+esc(e.message)+"</div>"; }
+  });
+  $("aiTestBtn").addEventListener("click", async function(){
+    $("aiTestMsg").innerHTML = '<p class="muted">Testing (save settings first if you just pasted a new key)…</p>';
+    try {
+      var r = await api("/api/admin/ai/test", {method:"POST", body:"{}"});
+      $("aiTestMsg").innerHTML = r.ok ? '<div class="okmsg">AI connection works ('+esc(r.provider)+" / "+esc(r.model)+").</div>"
+        : '<div class="err">'+esc(r.error)+"</div>";
+    } catch(e){ $("aiTestMsg").innerHTML = '<div class="err">'+esc(e.message)+"</div>"; }
+  });
+  $("tgTestBtn").addEventListener("click", async function(){
+    $("tgTestMsg").innerHTML = '<p class="muted">Sending…</p>';
+    try {
+      var r = await api("/api/admin/telegram/test", {method:"POST", body:"{}"});
+      $("tgTestMsg").innerHTML = r.ok ? '<div class="okmsg">Test message sent. Check Telegram.</div>'
+        : '<div class="err">'+esc(r.error||"Could not send.")+"</div>";
+    } catch(e){ $("tgTestMsg").innerHTML = '<div class="err">'+esc(e.message)+"</div>"; }
+  });
+  $("changePassForm").addEventListener("submit", async function(ev){
+    ev.preventDefault();
+    $("cpMsg").innerHTML = "";
+    try {
+      await api("/api/auth/change-password", {method:"POST", body: JSON.stringify({currentPassword:$("cpCurrent").value, newPassword:$("cpNew").value})});
+      $("cpMsg").innerHTML = '<div class="okmsg">Password changed.</div>';
+      $("cpCurrent").value = ""; $("cpNew").value = "";
+    } catch(e){ $("cpMsg").innerHTML = '<div class="err">'+esc(e.message)+"</div>"; }
+  });
+
+  // ---- API keys page ----
+  async function loadApiKeys(){
+    try {
+      var data = await api("/api/admin/api-keys");
+      if (!data.apiKeys.length) { $("apiKeysList").innerHTML = '<p class="muted">No API key yet. Create one and paste it into your website.</p>'; return; }
+      $("apiKeysList").innerHTML = data.apiKeys.map(function(k){
+        return '<div class="order-row"><b>'+esc(k.name)+"</b> "
+          + (k.is_active ? '<span class="badge b-Completed">Active</span>' : '<span class="badge b-Cancelled">Revoked</span>')
+          + '<div class="small">Created '+esc(k.created_at||"")+" • Last used "+esc(k.last_used_at||"never")+"</div>"
+          + (k.is_active ? '<div class="btnrow"><button class="btn secondary" data-rotate="'+k.id+'" type="button">Rotate (new key, old stops)</button>'
+            + '<button class="btn danger" data-revoke="'+k.id+'" type="button">Revoke</button></div>' : "")
+          + "</div>";
+      }).join("");
+      $("apiKeysList").querySelectorAll("[data-rotate]").forEach(function(b){
+        b.addEventListener("click", async function(){
+          var r = await api("/api/admin/api-keys/"+b.getAttribute("data-rotate")+"/rotate", {method:"POST", body:"{}"});
+          showNewKey(r.apiKey, r.name);
+          loadApiKeys();
+        });
+      });
+      $("apiKeysList").querySelectorAll("[data-revoke]").forEach(function(b){
+        b.addEventListener("click", async function(){
+          await api("/api/admin/api-keys/"+b.getAttribute("data-revoke")+"/revoke", {method:"POST", body:"{}"});
+          loadApiKeys();
+        });
+      });
+    } catch(e){}
+  }
+  function showNewKey(key, name){
+    $("newKeyBox").innerHTML = '<div class="okmsg">New API key for <b>'+esc(name)+'</b> — copy it now, it will not be shown again (you can rotate to get a fresh one):</div>'
+      + '<code class="key" id="newKeyText">'+esc(key)+"</code>"
+      + '<div class="btnrow"><button class="btn secondary" id="copyKeyBtn" type="button">Copy key</button></div>';
+    $("copyKeyBtn").addEventListener("click", async function(){
+      try { await navigator.clipboard.writeText(key); $("copyKeyBtn").textContent = "Copied"; }
+      catch(e){ $("copyKeyBtn").textContent = "Select the key above and copy manually"; }
+    });
+  }
+  $("createKeyBtn").addEventListener("click", async function(){
+    try {
+      var r = await api("/api/admin/api-keys", {method:"POST", body: JSON.stringify({name:$("newKeyName").value||"Website"})});
+      showNewKey(r.apiKey, r.name);
+      $("newKeyName").value = "";
+      loadApiKeys();
+    } catch(e){ $("newKeyBox").innerHTML = '<div class="err">'+esc(e.message)+"</div>"; }
+  });
+
+  // ---- logs page ----
+  async function loadLogs(){
+    try {
+      var n = await api("/api/admin/notifications");
+      $("notificationsList").innerHTML = n.notifications.length ? n.notifications.map(function(x){
+        return '<div class="order-row"><b>'+esc(x.title)+"</b> "+(x.is_read?'':'<span class="badge b-Needs">New</span>')
+          + '<div class="small">'+esc(x.body||"")+"<br>"+esc(x.created_at||"")+"</div></div>";
+      }).join("") : '<p class="muted">No alerts yet.</p>';
+      var logs = await api("/api/admin/logs");
+      $("allLog").textContent = logs.logs.map(function(l){ return (l.created_at||"")+"  ["+(l.level||"info")+"]  "+(l.message||""); }).join("\n") || "No log entries yet.";
+    } catch(e){}
+  }
+  $("markReadBtn").addEventListener("click", async function(){
+    await api("/api/admin/notifications/read", {method:"POST", body:"{}"});
+    loadLogs();
+  });
+
+  // initial view from hash
+  var hashView = (location.hash || "#dashboard").slice(1);
+  if (["dashboard","orders","automation","test","settings","apikeys","logs"].indexOf(hashView) !== -1) currentView = hashView;
+  document.querySelectorAll("#tabs button").forEach(function(b){ b.classList.toggle("active", b.getAttribute("data-view")===currentView); });
+  ["dashboard","orders","automation","test","settings","apikeys","logs"].forEach(function(v){ $("view-"+v).classList.toggle("hidden", v!==currentView); });
+
+  setInterval(function(){ if (token && !$("appView").classList.contains("hidden")) refreshAll(); }, 8000);
+  boot();
+})();
+</script>
+</body>
+</html>

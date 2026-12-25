@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Demo TopUp - Virtual Test Supplier</title>
+<style>
+  body{font-family:system-ui,Arial,sans-serif;margin:0;background:#f4f6fb;color:#17202b}
+  .banner{background:#b45309;color:#fff;text-align:center;padding:8px;font-weight:700;font-size:14px}
+  header{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;background:#fff;border-bottom:1px solid #e5e9f2}
+  header .brand{font-weight:800;font-size:18px}
+  header button, .buy,.confirm{cursor:pointer;border:0;border-radius:10px;padding:10px 16px;font-weight:700}
+  header button{background:#eef2ff;color:#3730a3}
+  main{max-width:860px;margin:18px auto;padding:0 14px 40px}
+  .card{background:#fff;border:1px solid #e5e9f2;border-radius:16px;padding:18px;margin-bottom:14px}
+  h2{margin:0 0 12px;font-size:16px}
+  .games{display:flex;gap:8px;flex-wrap:wrap}
+  .game{border:2px solid #e5e9f2;background:#fff;border-radius:12px;padding:12px 16px;cursor:pointer;font-weight:700}
+  .game.selected{border-color:#4f46e5;background:#eef2ff;color:#3730a3}
+  input[type=text],input[type=email],input[type=password]{width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:10px;font-size:16px;box-sizing:border-box}
+  .packages{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px}
+  .package-card{border:2px solid #e5e9f2;background:#fff;border-radius:14px;padding:16px 12px;cursor:pointer;text-align:center;font-size:15px}
+  .package-card.selected{border-color:#059669;background:#ecfdf5}
+  .package-card .price{display:block;margin-top:8px;font-weight:800;color:#059669}
+  .buy{width:100%;background:#4f46e5;color:#fff;font-size:17px;padding:14px}
+  .buy:disabled{background:#c7cbd6;cursor:not-allowed}
+  .total{font-weight:800;text-align:right;margin:10px 0}
+  .modal{position:fixed;inset:0;background:rgba(15,23,42,.55);display:none;align-items:center;justify-content:center;padding:16px}
+  .modal.open{display:flex}
+  .modal .box{background:#fff;border-radius:18px;padding:22px;max-width:420px;width:100%}
+  .modal input{margin-bottom:10px}
+  .confirm{width:100%;background:#059669;color:#fff;padding:13px;font-size:16px}
+  .success{background:#ecfdf5;border:1px solid #a7f3d0;border-radius:16px;padding:22px;text-align:center}
+  .hidden{display:none}
+  .hist-item{border:1px solid #e5e9f2;border-radius:12px;padding:12px;margin-bottom:10px;background:#fff}
+  .muted{color:#64748b;font-size:13px}
+  label.chk{display:flex;gap:8px;align-items:center;font-size:13px;color:#475569;margin-top:8px}
+</style>
+</head>
+<body>
+<div class="banner">DEMO SUPPLIER — virtual money only. No real purchase is possible on this page.</div>
+<header>
+  <div class="brand">Demo TopUp</div>
+  <div>
+    <span class="muted" id="balanceLabel">Demo balance: ৳10,000</span>
+    <button id="historyBtn" type="button">History</button>
+    <button id="loginBtn" type="button">Login</button>
+  </div>
+</header>
+
+<main id="shopView">
+  <section class="card">
+    <h2>1. Select Game</h2>
+    <div class="games" id="games">
+      <button type="button" class="game" data-game="Free Fire">Free Fire</button>
+      <button type="button" class="game" data-game="PUBG Mobile">PUBG Mobile</button>
+      <button type="button" class="game" data-game="Mobile Legends">Mobile Legends</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>2. Enter Player UID</h2>
+    <input type="text" id="uidInput" placeholder="Enter Player ID / UID" autocomplete="off">
+  </section>
+
+  <section class="card">
+    <h2>3. Select Package</h2>
+    <div class="packages" id="packages"></div>
+    <div class="total" id="totalLabel">Total: ৳0</div>
+  </section>
+
+  <button type="button" class="buy" id="buyBtn">Buy Now</button>
+  <label class="chk"><input type="checkbox" id="resetAfterLogin"> Demo setting: clear my selections after login (to test re-selection)</label>
+  <p class="muted">Demo login for testing: demo@example.com / demo1234 — in the automation settings, put these as the supplier Gmail/password for this demo site.</p>
+</main>
+
+<main id="historyView" class="hidden">
+  <section class="card">
+    <h2>Purchase History</h2>
+    <div id="historyList"><p class="muted">No purchases yet.</p></div>
+    <button type="button" id="backBtn">Back to Shop</button>
+  </section>
+</main>
+
+<main id="successView" class="hidden">
+  <div class="success">
+    <h2 style="color:#047857">Payment Successful</h2>
+    <p id="successText">Order placed successfully.</p>
+    <p class="muted">This was a virtual demo purchase. No real money moved.</p>
+    <button type="button" id="againBtn">Back to Shop</button>
+  </div>
+</main>
+
+<div class="modal" id="loginModal">
+  <div class="box">
+    <h2>Login to Demo TopUp</h2>
+    <input type="email" id="loginEmail" placeholder="Email address" autocomplete="username">
+    <input type="password" id="loginPassword" placeholder="Password" autocomplete="current-password">
+    <p class="muted">Demo account: demo@example.com / demo1234</p>
+    <button type="button" class="confirm" id="doLoginBtn">Login</button>
+  </div>
+</div>
+
+<div class="modal" id="confirmModal">
+  <div class="box">
+    <h2>Confirm Order</h2>
+    <p id="confirmText">Confirm this demo purchase?</p>
+    <button type="button" class="confirm" id="doConfirmBtn">Confirm</button>
+  </div>
+</div>
+
+<script>
+(function(){
+  var PACKAGES = {
+    "Free Fire": [
+      {name:"25 💎", price:25},
+      {name:"100 💎", price:85},
+      {name:"310 Diamonds", price:260},
+      {name:"Weekly Membership", price:170},
+      {name:"Monthly Membership", price:399},
+      {name:"500 Gold", price:440}
+    ],
+    "PUBG Mobile": [
+      {name:"60 UC", price:85},
+      {name:"325 UC", price:430},
+      {name:"660 UC", price:850}
+    ],
+    "Mobile Legends": [
+      {name:"86 Diamonds", price:95},
+      {name:"172 Diamonds", price:190},
+      {name:"Starlight Membership", price:450},
+      {name:"Weekly Diamond Pass", price:180}
+    ]
+  };
+  var state = { game:null, package:null, price:0, loggedIn:false, afterBuyLogin:false };
+  var $ = function(id){ return document.getElementById(id); };
+
+  function renderPackages(){
+    var wrap = $("packages");
+    wrap.innerHTML = "";
+    var list = PACKAGES[state.game] || [];
+    list.forEach(function(p){
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "package-card" + (state.package === p.name ? " selected" : "");
+      b.innerHTML = p.name + '<span class="price">৳' + p.price + "</span>";
+      b.onclick = function(){
+        state.package = p.name;
+        state.price = p.price;
+        document.querySelectorAll(".package-card").forEach(function(c){ c.classList.remove("selected"); });
+        b.classList.add("selected");
+        $("totalLabel").textContent = "Total: ৳" + p.price;
+      };
+      wrap.appendChild(b);
+    });
+    if (!state.game) wrap.innerHTML = '<p class="muted">Select a game first.</p>';
+  }
+
+  document.querySelectorAll(".game").forEach(function(g){
+    g.onclick = function(){
+      state.game = g.getAttribute("data-game");
+      document.querySelectorAll(".game").forEach(function(x){ x.classList.remove("selected"); });
+      g.classList.add("selected");
+      state.package = null; state.price = 0;
+      $("totalLabel").textContent = "Total: ৳0";
+      renderPackages();
+    };
+  });
+
+  function openLogin(afterBuy){
+    state.afterBuyLogin = !!afterBuy;
+    $("loginModal").classList.add("open");
+  }
+  $("loginBtn").onclick = function(){ openLogin(false); };
+
+  function doLogin(){
+    var email = $("loginEmail").value.trim();
+    var pass = $("loginPassword").value;
+    if (email !== "demo@example.com" || pass !== "demo1234") {
+      alert("Demo login failed. Use demo@example.com / demo1234");
+      return;
+    }
+    state.loggedIn = true;
+    $("loginModal").classList.remove("open");
+    $("loginBtn").textContent = "demo@example.com";
+    if ($("resetAfterLogin").checked) {
+      state.game = null; state.package = null; state.price = 0;
+      document.querySelectorAll(".game").forEach(function(x){ x.classList.remove("selected"); });
+      $("uidInput").value = "";
+      $("totalLabel").textContent = "Total: ৳0";
+      renderPackages();
+    }
+    if (state.afterBuyLogin) {
+      state.afterBuyLogin = false;
+      // Selections stay (unless the demo reset setting above cleared them),
+      // so the Confirm step can be shown right away.
+      if (state.package) $("confirmModal").classList.add("open");
+    }
+  }
+  $("doLoginBtn").onclick = doLogin;
+
+  $("buyBtn").onclick = function(){
+    if (!state.game) { alert("Please select a game."); return; }
+    var uid = $("uidInput").value.trim();
+    if (!uid) { alert("Please enter the player UID."); return; }
+    if (!state.package) { alert("Please select a package."); return; }
+    if (!state.loggedIn) { openLogin(true); return; }
+    $("confirmText").textContent = state.game + " • UID " + uid + " • " + state.package + " • Total: ৳" + state.price;
+    $("confirmModal").classList.add("open");
+  };
+
+  $("doConfirmBtn").onclick = function(){
+    var uid = $("uidInput").value.trim();
+    var ref = "DEMO" + Math.floor(100000 + Math.random()*900000);
+    var entry = {
+      ref: ref,
+      when: new Date().toLocaleString(),
+      game: state.game, uid: uid, pkg: state.package, price: state.price, status: "Completed"
+    };
+    var hist = [];
+    try { hist = JSON.parse(sessionStorage.getItem("demoHistory") || "[]"); } catch(e){}
+    hist.unshift(entry);
+    try { sessionStorage.setItem("demoHistory", JSON.stringify(hist)); } catch(e){}
+    $("confirmModal").classList.remove("open");
+    $("shopView").classList.add("hidden");
+    $("successView").classList.remove("hidden");
+    $("successText").textContent = "Order No: " + ref + " • " + entry.game + " • UID " + entry.uid + " • " + entry.pkg + " • ৳" + entry.price;
+  };
+
+  function renderHistory(){
+    var list = $("historyList");
+    var hist = [];
+    try { hist = JSON.parse(sessionStorage.getItem("demoHistory") || "[]"); } catch(e){}
+    if (!hist.length) { list.innerHTML = '<p class="muted">No purchases yet.</p>'; return; }
+    list.innerHTML = "";
+    hist.forEach(function(h){
+      var d = document.createElement("div");
+      d.className = "hist-item";
+      d.textContent = h.when + " • " + h.game + " • UID " + h.uid + " • " + h.pkg + " • ৳" + h.price + " • " + h.status + " • " + h.ref;
+      list.appendChild(d);
+    });
+  }
+  $("historyBtn").onclick = function(){
+    renderHistory();
+    $("shopView").classList.add("hidden");
+    $("successView").classList.add("hidden");
+    $("historyView").classList.remove("hidden");
+  };
+  function backToShop(){
+    $("historyView").classList.add("hidden");
+    $("successView").classList.add("hidden");
+    $("shopView").classList.remove("hidden");
+  }
+  $("backBtn").onclick = backToShop;
+  $("againBtn").onclick = backToShop;
+
+  renderPackages();
+})();
+</script>
+</body>
+</html>
