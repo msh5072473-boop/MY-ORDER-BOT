@@ -1,0 +1,25 @@
+# Render Blueprint (free web service).
+# IMPORTANT free-tier notes (see docs/DEPLOY-FREE-BANGLA.md):
+#  - The service sleeps after inactivity and wakes on the next request/API call.
+#  - The free filesystem is ephemeral: the SQLite database and any generated
+#    encryption key are lost on redeploy/restart. To keep data across deploys
+#    on Render you need a paid persistent disk, OR use the free Oracle VPS.
+#  - Set ENCRYPTION_KEY yourself so encrypted supplier passwords/AI key stay
+#    readable whenever the same database is restored.
+services:
+  - type: web
+    name: bs-order-automation
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: SETUP_CODE
+        generateValue: true
+      - key: ENCRYPTION_KEY
+        generateValue: true
+      - key: DATA_DIR
+        value: /data

@@ -1,1 +1,25 @@
-
+{
+  "name": "bs-order-automation-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Order automation server: receives orders from a website API and completes purchases on configured supplier websites.",
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node --test test/",
+    "test:e2e": "node scripts/e2e-test.mjs",
+    "debug:demo": "node scripts/debug-demo.mjs",
+    "install:browsers": "playwright install chromium",
+    "reset-owner": "node scripts/reset-owner.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "better-sqlite3": "^11.8.1",
+    "express": "^4.21.2",
+    "playwright": "^1.49.1"
+  }
+}
