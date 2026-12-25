@@ -790,7 +790,7 @@
   document.querySelectorAll("#tabs button").forEach(function(b){ b.classList.toggle("active", b.getAttribute("data-view")===currentView); });
   ["dashboard","orders","automation","test","settings","apikeys","logs"].forEach(function(v){ $("view-"+v).classList.toggle("hidden", v!==currentView); });
 
-  setInterval(function(){ if (token && !$("appView").classList.contains("hidden")) refreshAll(); }, 8000);
+  setInterval(function(){ if (token && !$("appView").classList.contains("hidden") && (currentView==="dashboard" || currentView==="orders" || currentView==="logs" || currentView==="apikeys")) refreshAll(); }, 8000);
   boot();
 })();
 </script>
