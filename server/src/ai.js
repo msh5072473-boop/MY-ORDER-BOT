@@ -56,7 +56,7 @@ async function callGemini({ apiKey, model }, promptText) {
       contents: [{ role: 'user', parts: [{ text: promptText }] }],
       generationConfig: { temperature: 0, responseMimeType: 'application/json' },
     }),
-    signal: AbortSignal.timeout(45000),
+    signal: AbortSignal.timeout(75000),
   });
   if (!res.ok) throw new Error(`Gemini API HTTP ${res.status}`);
   const data = await res.json();
