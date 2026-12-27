@@ -33,6 +33,12 @@ export const config = {
   publicUrl: (process.env.PUBLIC_URL || '').replace(/\/+$/, ''),
   cookieSecure: process.env.COOKIE_SECURE === 'true',
   isProduction: process.env.NODE_ENV === 'production',
+  // Turso cloud database (optional). When both are set, the SQLite database
+  // is an embedded replica that syncs with Turso, so data survives Render
+  // restarts/redeploys (Render free disk is ephemeral). When empty, the
+  // database is a plain local file (local development).
+  tursoUrl: (process.env.TURSO_DATABASE_URL || '').trim(),
+  tursoAuthToken: (process.env.TURSO_AUTH_TOKEN || '').trim(),
 };
 
 fs.mkdirSync(config.dataDir, { recursive: true });
