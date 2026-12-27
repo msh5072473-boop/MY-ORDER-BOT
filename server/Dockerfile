@@ -4,7 +4,7 @@ WORKDIR /app
 ENV NODE_ENV=production
 
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev \
+RUN npm install --omit=dev \
   && npx playwright install --with-deps chromium \
   && rm -rf /root/.npm /var/lib/apt/lists/*
 
