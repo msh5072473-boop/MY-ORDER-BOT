@@ -18,8 +18,8 @@
     "node": ">=20"
   },
   "dependencies": {
-    "better-sqlite3": "^11.8.1",
     "express": "^4.21.2",
+    "libsql": "^0.5.29",
     "playwright": "^1.49.1"
   }
 }
