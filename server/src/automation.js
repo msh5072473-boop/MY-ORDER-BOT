@@ -165,6 +165,7 @@ async function takeSnapshot(page) {
         inputValue: tag === 'input' && el.type !== 'password' ? String(el.value || '') : '',
         selected: selectedHint(el),
         selectedText: tag === 'select' ? clean((el.options && el.options[el.selectedIndex] ? el.options[el.selectedIndex].textContent : '') || '') : '',
+        options: tag === 'select' ? Array.from(el.options || []).slice(0, 60).map((o) => clean(o.textContent || '')) : [],
         href: el.href ? (() => { try { return new URL(el.href).origin; } catch { return ''; } })() : '',
         ref: candidates.length + 1,
       });
@@ -193,6 +194,12 @@ async function takeSnapshot(page) {
 }
 
 async function clickRef(page, ref) {
+  // Prefer a REAL mouse click (trusted pointer/mouse events): some supplier
+  // sites only react to those, and ignore programmatic el.click() calls.
+  try {
+    await page.locator(`[data-auto-ref="${ref}"]`).first().click({ timeout: 4000 });
+    return true;
+  } catch { /* fall through to DOM click */ }
   const ok = await page.evaluate((r) => {
     const el = document.querySelector(`[data-auto-ref="${r}"]`);
     if (!el) return false;
@@ -303,12 +310,20 @@ function findUidInput(snapshot) {
 }
 
 function findPackageCandidates(snapshot, order) {
-  return snapshot.elements.filter((e) =>
-    (isClickable(e) || e.type === 'radio' || e.tag === 'select'
+  return snapshot.elements.filter((e) => {
+    // A native <select> matches when ANY single option exactly matches the
+    // requested package (its snapshot text is all options joined together,
+    // which would never match as a whole).
+    if (e.tag === 'select') {
+      return Array.isArray(e.options)
+        && e.options.some((o) => candidateMatchesPackage(order.package_name, o));
+    }
+    return (isClickable(e) || e.type === 'radio'
       || ((e.tag === 'li' || e.tag === 'div' || e.tag === 'span' || e.tag === 'label')
         && (e.text || '').length <= 80))
     && (candidateMatchesPackage(order.package_name, e.cardText || e.text)
-      || candidateMatchesPackage(order.package_name, e.text)));
+      || candidateMatchesPackage(order.package_name, e.text));
+  });
 }
 
 function selectedPackageInfo(snapshot, order) {
