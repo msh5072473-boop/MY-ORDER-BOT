@@ -4,7 +4,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { config } from './config.js';
 import {
-  db, getSetting, setSetting, getBoolSetting, transitionOrder, logEvent,
+  db, getSetting, setSetting, getBoolSetting, transitionOrder, logEvent, syncDbNow,
 } from './db.js';
 import {
   hashPassword, verifyPassword, encryptText, decryptText,
@@ -644,6 +644,8 @@ async function shutdown(signal) {
   console.log(`\n${signal} received, shutting down...`);
   server.close();
   await stopWorker().catch(() => {});
+  // Push any unsynced database writes to Turso before exiting (no-op locally).
+  try { syncDbNow(); } catch { /* ignore */ }
   process.exit(0);
 }
 process.on('SIGINT', () => shutdown('SIGINT'));
