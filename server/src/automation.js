@@ -102,12 +102,19 @@ async function takeSnapshot(page) {
       return st.visibility !== 'hidden' && st.display !== 'none' && Number(st.opacity || 1) > 0;
     };
     const selectedHint = (el) => {
-      const cls = typeof el.className === 'string' ? el.className : '';
-      return /(^|[-_\s])(active|selected|chosen|checked|current)([-_\s]|$)/i.test(cls)
-        || el.getAttribute('aria-selected') === 'true'
-        || el.getAttribute('aria-checked') === 'true'
-        || el.getAttribute('data-selected') === 'true'
-        || (el.checked === true);
+      let node = el;
+      for (let i = 0; i < 3 && node; i += 1) {
+        // For ancestors, only trust the hint when the ancestor still looks
+        // like ONE product card (short text), never a whole grid section.
+        if (i > 0 && clean(node.innerText || '').length > 200) break;
+        const cls = typeof node.className === 'string' ? node.className : '';
+        if (/(^|[-_\s])(active|selected|chosen|checked|current)([-_\s]|$)/i.test(cls)
+          || node.getAttribute('aria-selected') === 'true'
+          || node.getAttribute('aria-checked') === 'true'
+          || node.getAttribute('data-selected') === 'true') return true;
+        node = node.parentElement;
+      }
+      return el.checked === true;
     };
     const selector = 'button, a, input, select, textarea, [role="button"], [role="option"], [role="radio"], [onclick]';
     const pointerSel = [];
@@ -157,6 +164,7 @@ async function takeSnapshot(page) {
         name: clean(el.name || el.id || ''),
         inputValue: tag === 'input' && el.type !== 'password' ? String(el.value || '') : '',
         selected: selectedHint(el),
+        selectedText: tag === 'select' ? clean((el.options && el.options[el.selectedIndex] ? el.options[el.selectedIndex].textContent : '') || '') : '',
         href: el.href ? (() => { try { return new URL(el.href).origin; } catch { return ''; } })() : '',
         ref: candidates.length + 1,
       });
@@ -305,7 +313,8 @@ function findPackageCandidates(snapshot, order) {
 
 function selectedPackageInfo(snapshot, order) {
   const cands = findPackageCandidates(snapshot, order);
-  const selected = cands.find((e) => e.selected);
+  const selected = cands.find((e) => e.selected
+    || (e.tag === 'select' && e.selectedText && candidateMatchesPackage(order.package_name, e.selectedText)));
   // Summary total ("Total: ৳85") is the amount that will actually be charged.
   // Anchor the search at the label itself so unrelated amounts elsewhere on
   // the page (e.g. an account balance in the header) are never taken as the price.
@@ -391,6 +400,7 @@ export async function runSupplierAttempt({ order, supplier, mode = 'real', log }
     const seenSignatures = new Map();
     let aiTriedForSignature = null;
     let variantOpenTried = false;
+    const packageClickAttempts = new Map();
 
     for (let step = 0; step < 45; step += 1) {
       if (Date.now() > deadline) {
@@ -561,11 +571,16 @@ export async function runSupplierAttempt({ order, supplier, mode = 'real', log }
 
       // --- package selection ---
       if (!packageDone) {
-        const cands = pkg.candidates;
-        if (cands.length) {
+        // Anti-loop guard: never click the same matching candidate more than
+        // twice. If clicking it does not register as "selected", move on to
+        // the next candidate (and eventually to the AI / stop) instead of
+        // clicking it dozens of times until the step limit.
+        const candKey = (c) => `${c.tag}|${String(c.text || '').trim().slice(0, 80)}`;
+        const freshCands = pkg.candidates.filter((c) => (packageClickAttempts.get(candKey(c)) || 0) < 2);
+        if (freshCands.length) {
           reachedStep = 'select_package';
           // Prefer the cheapest matching card when duplicates exist.
-          const priced = cands.map((c) => ({ c, p: parsePrice(c.cardText || c.text) }));
+          const priced = freshCands.map((c) => ({ c, p: parsePrice(c.cardText || c.text) }));
           priced.sort((a, b) => {
             if (a.p === null && b.p === null) return 0;
             if (a.p === null) return 1;
@@ -573,11 +588,14 @@ export async function runSupplierAttempt({ order, supplier, mode = 'real', log }
             return a.p - b.p;
           });
           const target = priced[0].c;
+          packageClickAttempts.set(candKey(target), (packageClickAttempts.get(candKey(target)) || 0) + 1);
           say(`Selecting package "${order.package_name}"...`);
           if (target.tag === 'select') {
             if (await selectMatchingOption(page, target.ref, order.package_name)) { await settle(page); continue; }
           } else if (await clickRef(page, target.ref)) { await settle(page); continue; }
           if (await fillRef(page, target.ref, '').catch(() => false)) { /* radio handled by click usually */ }
+          await settle(page);
+          continue;
         } else if (!variantOpenTried && snapshot.elements.some((e) => /\bvariant\b/i.test(e.text || ''))) {
           // Some supplier shops hide packages behind a "Variant" selector:
           // open it once (deterministically), then the loop can pick the
