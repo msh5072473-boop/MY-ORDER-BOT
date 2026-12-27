@@ -1,13 +1,51 @@
-import Database from 'better-sqlite3';
-import { dbPath } from './config.js';
+import Database from 'libsql';
+import { config, dbPath } from './config.js';
 
 // Single SQLite database. ALL queries use prepared statements (parameterised)
 // so user input can never become SQL (SQL-injection safe by construction).
-export const db = new Database(dbPath);
-db.pragma('journal_mode = WAL');
-db.pragma('foreign_keys = ON');
+//
+// Storage modes:
+// - TURSO_DATABASE_URL + TURSO_AUTH_TOKEN set (production on Render):
+//   the local file is an embedded replica of the Turso cloud database.
+//   Reads/writes are fast/local; changes sync to the cloud, so settings,
+//   orders and keys SURVIVE Render restarts, spin-downs and redeploys
+//   (Render free instances have an ephemeral disk - a plain local file
+//   would be wiped on every restart).
+// - Not set (local development): plain local SQLite file, no sync.
+const syncUrl = config.tursoUrl || '';
+const authToken = config.tursoAuthToken || '';
 
-db.exec(`
+const rawDb = syncUrl
+  ? new Database(dbPath, { syncUrl, authToken })
+  : new Database(dbPath);
+
+let syncDirty = false;
+let syncInProgress = false;
+export function syncDbNow() {
+  if (!syncUrl || syncInProgress) return;
+  syncInProgress = true;
+  try {
+    rawDb.sync();
+    syncDirty = false;
+  } catch (e) {
+    // Never crash the server because of a sync problem: keep working on the
+    // local replica and retry on the next interval / next write.
+    console.error('Database sync failed (will retry):', e?.message || e);
+  } finally {
+    syncInProgress = false;
+  }
+}
+
+// Pull the cloud state first (on Render the local file is fresh after a
+// restart), then create tables if needed, then push them to the cloud.
+if (syncUrl) {
+  console.log('Cloud database (Turso) enabled: pulling latest data...');
+  syncDbNow();
+}
+try { rawDb.pragma('journal_mode = WAL'); } catch { /* replica manages this itself */ }
+try { rawDb.pragma('foreign_keys = ON'); } catch { /* non-fatal */ }
+
+rawDb.exec(`
 CREATE TABLE IF NOT EXISTS admin_user (
   id INTEGER PRIMARY KEY CHECK (id = 1),
   password_hash TEXT NOT NULL,
@@ -84,6 +122,52 @@ CREATE TABLE IF NOT EXISTS notifications (
 );
 CREATE INDEX IF NOT EXISTS idx_notifications_read ON notifications(is_read, id);
 `);
+
+// Push first-time schema to the cloud (no-op if remote already has it).
+if (syncUrl) syncDbNow();
+
+// Thin wrapper over the libsql handle so the rest of the app keeps the exact
+// same synchronous db.prepare(...).get()/all()/run() API it had with
+// better-sqlite3. It also strips the internal `_metadata` field libsql adds
+// to result rows, and tracks writes so they get synced to Turso promptly.
+function cleanRow(row) {
+  if (row && typeof row === 'object') delete row._metadata;
+  return row;
+}
+
+export const db = {
+  prepare(sql) {
+    const stmt = rawDb.prepare(sql);
+    return {
+      get(...args) { return cleanRow(stmt.get(...args)); },
+      all(...args) { return stmt.all(...args).map(cleanRow); },
+      run(...args) {
+        const result = stmt.run(...args);
+        syncDirty = true;
+        return result;
+      },
+    };
+  },
+  exec(sql) {
+    syncDirty = true;
+    return rawDb.exec(sql);
+  },
+  pragma(...args) {
+    return rawDb.pragma(...args);
+  },
+  close() {
+    syncDbNow();
+    return rawDb.close();
+  },
+};
+
+if (syncUrl) {
+  // Background sync: push local writes to Turso within a few seconds.
+  const timer = setInterval(() => {
+    if (syncDirty) syncDbNow();
+  }, 5000);
+  timer.unref?.();
+}
 
 // ---------- settings helpers ----------
 const getSettingStmt = db.prepare('SELECT value FROM settings WHERE key = ?');
