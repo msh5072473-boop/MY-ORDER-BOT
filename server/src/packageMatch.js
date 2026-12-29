@@ -121,8 +121,8 @@ export function parsePrice(text) {
   if (!text) return null;
   const s = String(text).replace(/,/g, '');
   const patterns = [
-    /(?:৳|tk|bdt|usd|\$|rs\.?)\s*(\d+(?:\.\d{1,2})?)/i,
-    /(\d+(?:\.\d{1,2})?)\s*(?:৳|tk|bdt|usd|\$|rs\.?)/i,
+    /(?:৳|tk\.?|bdt\.?|usd\.?|\$|rs\.?)\s*(\d+(?:\.\d{1,2})?)/i,
+    /(\d+(?:\.\d{1,2})?)\s*(?:৳|tk\.?|bdt\.?|usd\.?|\$|rs\.?)/i,
   ];
   for (const p of patterns) {
     const m = s.match(p);
