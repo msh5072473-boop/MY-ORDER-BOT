@@ -172,7 +172,7 @@ async function takeSnapshot(page) {
       // Tag the live element with the same ref the snapshot reports, so the
       // Node side can click/fill exactly this element while it is unchanged.
       try { el.setAttribute('data-auto-ref', String(candidates.length)); } catch { /* ignore */ }
-      if (candidates.length >= 160) break;
+      if (candidates.length >= 400) break;
     }
     // Preserve line breaks: downstream logic reads labelled lines such as
     // "Total: ৳85", and collapsing everything into one line would mix prices.
@@ -812,7 +812,10 @@ async function tryAiStep(page, snapshot, order, supplier, say, state) {
       },
       text: snapshot.text.slice(0, 6000),
       elements: snapshot.elements.map((e) => ({
-        ref: e.ref, tag: e.tag, type: e.type, text: e.text.slice(0, 160),
+        ref: e.ref, tag: e.tag, type: e.type,
+        text: e.tag === 'select' && Array.isArray(e.options) && e.options.length
+          ? ('select options: ' + e.options.join(' | ')).slice(0, 240)
+          : e.text.slice(0, 160),
         placeholder: e.placeholder, selected: e.selected,
       })),
     });
@@ -833,6 +836,12 @@ async function tryAiStep(page, snapshot, order, supplier, say, state) {
   if (!el) { say('AI suggested an element that no longer exists; ignoring it.', 'warn'); return 'none'; }
 
   if (action.action === 'click') {
+    // Clicking a <select> itself only opens its popup and selects nothing:
+    // pick the matching option directly instead.
+    if (el.tag === 'select') {
+      if (await selectMatchingOption(page, el.ref, order.package_name)) { await settle(page); return 'acted'; }
+      return 'none';
+    }
     const label = el.text || '';
     // Safety re-validation: AI may never trigger Buy/Confirm unless the host
     // program itself has verified game, UID, package and price.
