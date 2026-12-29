@@ -63,8 +63,8 @@ function originOf(urlStr) {
 // Remove price fragments so "৳85 100 Diamonds" is judged by its package words.
 function stripPrices(text) {
   return String(text || '')
-    .replace(/(?:৳|tk|bdt|usd|\$|rs\.?)\s*\d+(?:\.\d{1,2})?/gi, ' ')
-    .replace(/\d+(?:\.\d{1,2})?\s*(?:৳|tk|bdt|usd|\$|rs\.?)/gi, ' ')
+    .replace(/(?:৳|tk\.?|bdt\.?|usd\.?|\$|rs\.?)\s*\d+(?:\.\d{1,2})?/gi, ' ')
+    .replace(/\d+(?:\.\d{1,2})?\s*(?:৳|tk\.?|bdt\.?|usd\.?|\$|rs\.?)/gi, ' ')
     .replace(/\s+/g, ' ').trim();
 }
 
@@ -334,7 +334,7 @@ function selectedPackageInfo(snapshot, order) {
   // Anchor the search at the label itself so unrelated amounts elsewhere on
   // the page (e.g. an account balance in the header) are never taken as the price.
   let summaryPrice = null;
-  const totalMatch = String(snapshot.text).match(/(?:total|subtotal|amount\s*to\s*pay|payable|grand\s*total|মোট|সর্বমোট)\D{0,24}((?:৳|tk|bdt|usd|\$|rs\.?)\s*\d+(?:,\d{3})*(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?\s*(?:৳|tk|bdt|usd|\$|rs\.?))/i);
+  const totalMatch = String(snapshot.text).match(/(?:total|subtotal|amount\s*to\s*pay|payable|grand\s*total|মোট|সর্বমোট)\D{0,24}((?:৳|tk\.?|bdt\.?|usd\.?|\$|rs\.?)\s*\d+(?:,\d{3})*(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?\s*(?:৳|tk\.?|bdt\.?|usd\.?|\$|rs\.?))/i);
   if (totalMatch) {
     const p = parsePrice(totalMatch[0]);
     if (p !== null) summaryPrice = p;
@@ -751,8 +751,12 @@ async function checkHistory(page, order, supplier, sinceTs, say) {
     const uidIdx = body.indexOf(String(order.player_id));
     if (uidIdx !== -1) {
       const windowText = body.slice(Math.max(0, uidIdx - 120), uidIdx + 300);
-      if (/(success|completed|delivered)/i.test(windowText)
-        && req.tokens.some((t) => windowText.toUpperCase().includes(t))) return 'purchased';
+      if (uidIdx !== -1) {
+        const windowText2 = body.slice(Math.max(0, uidIdx - 120), uidIdx + 300);
+        if (/(success|completed|delivered)/i.test(windowText2)
+          && req.tokens.some((t) => windowText2.toUpperCase().includes(t))) return 'purchased';
+        return 'ambiguous';
+      }
       return 'ambiguous';
     }
     if (sawCandidate) return 'ambiguous';
