@@ -101,6 +101,12 @@ async function takeSnapshot(page) {
       const st = window.getComputedStyle(el);
       return st.visibility !== 'hidden' && st.display !== 'none' && Number(st.opacity || 1) > 0;
     };
+    const hasCheckedControl = (host) => {
+      try {
+        return Boolean(host && host.querySelector
+          && host.querySelector('input[type="radio"]:checked, input[type="checkbox"]:checked'));
+      } catch { return false; }
+    };
     const selectedHint = (el) => {
       let node = el;
       for (let i = 0; i < 3 && node; i += 1) {
@@ -111,7 +117,17 @@ async function takeSnapshot(page) {
         if (/(^|[-_\s])(active|selected|chosen|checked|current)([-_\s]|$)/i.test(cls)
           || node.getAttribute('aria-selected') === 'true'
           || node.getAttribute('aria-checked') === 'true'
-          || node.getAttribute('data-selected') === 'true') return true;
+          || node.getAttribute('data-selected') === 'true'
+          || node.getAttribute('data-active') === 'true'
+          || node.getAttribute('data-state') === 'selected'
+          || node.getAttribute('data-state') === 'active'
+          || hasCheckedControl(node)) return true;
+        // Element inside a <label> whose radio/checkbox is checked (a very
+        // common card pattern: a hidden radio inside the label carries the
+        // real selection state while the visible card only changes colour).
+        // Only trust it while the label still describes ONE card.
+        const lbl = node.closest ? node.closest('label') : null;
+        if (lbl && clean(lbl.innerText || '').length <= 200 && hasCheckedControl(lbl)) return true;
         node = node.parentElement;
       }
       return el.checked === true;
@@ -196,10 +212,49 @@ async function takeSnapshot(page) {
 async function clickRef(page, ref) {
   // Prefer a REAL mouse click (trusted pointer/mouse events): some supplier
   // sites only react to those, and ignore programmatic el.click() calls.
+  // But first verify the element centre really hits THIS element (or another
+  // part of the same control, e.g. the same <label>). Some layouts overlap
+  // the card centre with an unrelated element (product image, sticky bar):
+  // a blind real click would hit the wrong thing, and Playwright's own
+  // click just times out waiting for the hit target. When the centre is
+  // genuinely intercepted, skip straight to the DOM click below.
+  let intercepted = false;
   try {
-    await page.locator(`[data-auto-ref="${ref}"]`).first().click({ timeout: 4000 });
-    return true;
-  } catch { /* fall through to DOM click */ }
+    const probe = await page.evaluate((r) => {
+      const el = document.querySelector(`[data-auto-ref="${r}"]`);
+      if (!el) return null;
+      el.scrollIntoView({ block: 'center' });
+      const b = el.getBoundingClientRect();
+      if (!b.width || !b.height) return null;
+      const x = b.x + b.width / 2;
+      const y = b.y + b.height / 2;
+      const hit = document.elementFromPoint(x, y);
+      const sameLabel = (a, c) => {
+        const la = a && a.closest ? a.closest('label') : null;
+        const lc = c && c.closest ? c.closest('label') : null;
+        return Boolean(la && lc && la === lc);
+      };
+      const ok = hit === el || el.contains(hit) || (hit && hit.contains(el)) || sameLabel(el, hit);
+      return { x, y, ok };
+    }, ref).catch(() => null);
+    if (probe && probe.ok) {
+      await sleep(150);
+      await page.mouse.click(probe.x, probe.y);
+      return true;
+    }
+    if (probe && !probe.ok) intercepted = true;
+  } catch { /* fall through */ }
+  if (!intercepted) {
+    // No usable centre point (e.g. a clipped/hidden control): let
+    // Playwright try its own actionable click before the DOM fallback.
+    try {
+      await page.locator(`[data-auto-ref="${ref}"]`).first().click({ timeout: 3000 });
+      return true;
+    } catch { /* fall through to DOM click */ }
+  }
+  // DOM click: bubbles through card/label handlers and activates
+  // label-associated radios even when an unrelated element visually
+  // overlaps the card centre (proven pattern on real shop templates).
   const ok = await page.evaluate((r) => {
     const el = document.querySelector(`[data-auto-ref="${r}"]`);
     if (!el) return false;
@@ -344,15 +399,34 @@ function selectedPackageInfo(snapshot, order) {
   // The package counts as selected via the summary only when a summary-style
   // line (Total/Selected/Cart/…) itself names this package — the shop grid
   // merely listing it does not count.
-  const summaryText = String(snapshot.text)
-    .split(/\n|·|•/)
-    .filter((l) => /(total|subtotal|selected|your order|cart|summary|মোট)/i.test(l))
-    .join(' ');
+  // Many shop templates render the summary label and its value on SEPARATE
+  // lines ("Selected" / "100 + 5 Golds" / "Subtotal" / "BDT. 104"), so a
+  // keyword line's value is the NEXT line — not the same line. Build
+  // label+value segments generically instead of assuming a one-line
+  // summary. This works for every game/package/site layout, no hardcoding.
   const summaryHasPackage = (() => {
-    if (!summaryText) return false;
     const req = normalizePackage(order.package_name);
-    const textNorm = normalizePackage(stripPrices(summaryText));
-    return req.tokens.length > 0 && req.tokens.every((t) => textNorm.tokens.includes(t));
+    if (req.tokens.length === 0) return false;
+    const lines = String(snapshot.text).split(/\n|·|•/).map((l) => l.trim()).filter(Boolean);
+    const valueLabelRe = /(selected|selection|chosen|total|subtotal|payable|amount to pay|grand total|মোট|সর্বমোট)/i;
+    const anyLabelRe = /(total|subtotal|selected|selection|chosen|your order|cart|summary|মোট|সর্বমোট)/i;
+    for (let i = 0; i < lines.length; i += 1) {
+      // Same-line labelled value, e.g. "Selected: 100 + 5 Golds" — exact
+      // package match on the label line itself is always safe to trust.
+      if (anyLabelRe.test(lines[i]) && candidateMatchesPackage(order.package_name, lines[i])) return true;
+      if (!valueLabelRe.test(lines[i])) continue;
+      const valueLine = lines[i + 1] || '';
+      // Value on the next line exactly names the requested package.
+      if (valueLine && candidateMatchesPackage(order.package_name, valueLine)) return true;
+      // Label+value segment: the quantity must match exactly (so a
+      // different Gold/Diamond amount can never pass) and every requested
+      // type token must be present. Extra label words are allowed.
+      const segment = [lines[i], valueLine, lines[i + 2] || ''].join(' ');
+      const segNorm = normalizePackage(stripPrices(segment));
+      const qtyOk = req.quantity === null || segNorm.quantity === req.quantity;
+      if (qtyOk && req.tokens.every((t) => segNorm.tokens.includes(t))) return true;
+    }
+    return false;
   })();
   return {
     candidates: cands,
@@ -494,7 +568,9 @@ export async function runSupplierAttempt({ order, supplier, mode = 'real', log }
       const gameDone = gameState.selected || !hasGameCandidates;
       const packageDone = pkg.isSelected;
       const price = pkg.price;
-      const limits = [Number(order.customer_amount), Number(order.max_supplier_price)].filter((n) => Number.isFinite(n));
+      // Only positive limits count: a missing/null max price must never
+      // silently become a limit of 0 (Number(null) === 0).
+      const limits = [Number(order.customer_amount), Number(order.max_supplier_price)].filter((n) => Number.isFinite(n) && n > 0);
       const priceLimit = limits.length ? Math.min(...limits) : null;
 
       const confirmBtn = findButton(snapshot, CONFIRM_RE, /buy/i);
@@ -590,7 +666,11 @@ export async function runSupplierAttempt({ order, supplier, mode = 'real', log }
         // twice. If clicking it does not register as "selected", move on to
         // the next candidate (and eventually to the AI / stop) instead of
         // clicking it dozens of times until the step limit.
-        const candKey = (c) => `${c.tag}|${String(c.text || '').trim().slice(0, 80)}`;
+        // Include the card text in the key: radio options on many sites
+        // all share the same short text (their group name, e.g. "variant")
+        // while belonging to DIFFERENT cards — they must not share one
+        // click-attempt counter.
+        const candKey = (c) => `${c.tag}|${String(c.text || '').trim().slice(0, 80)}|${String(c.cardText || '').trim().slice(0, 80)}`;
         const freshCands = pkg.candidates.filter((c) => (packageClickAttempts.get(candKey(c)) || 0) < 2);
         if (freshCands.length) {
           reachedStep = 'select_package';
@@ -616,7 +696,12 @@ export async function runSupplierAttempt({ order, supplier, mode = 'real', log }
           // open it once (deterministically), then the loop can pick the
           // exact option that appears, without needing an AI call.
           const variantEl = snapshot.elements.find((e) =>
-            /\bvariant\b/i.test(e.text || '')
+            // A radio/checkbox whose group is named e.g. "variant" IS a
+            // package option itself, not a selector opener — clicking it
+            // here could select an arbitrary package. Never treat it as
+            // the variant selector.
+            e.type !== 'radio' && e.type !== 'checkbox'
+            && /\bvariant\b/i.test(e.text || '')
             && (e.text || '').length <= 80
             && (isClickable(e) || ['select', 'li', 'div', 'span', 'label'].includes(e.tag)));
           if (variantEl) {
@@ -751,12 +836,8 @@ async function checkHistory(page, order, supplier, sinceTs, say) {
     const uidIdx = body.indexOf(String(order.player_id));
     if (uidIdx !== -1) {
       const windowText = body.slice(Math.max(0, uidIdx - 120), uidIdx + 300);
-      if (uidIdx !== -1) {
-        const windowText2 = body.slice(Math.max(0, uidIdx - 120), uidIdx + 300);
-        if (/(success|completed|delivered)/i.test(windowText2)
-          && req.tokens.some((t) => windowText2.toUpperCase().includes(t))) return 'purchased';
-        return 'ambiguous';
-      }
+      if (/(success|completed|delivered)/i.test(windowText)
+        && req.tokens.some((t) => windowText.toUpperCase().includes(t))) return 'purchased';
       return 'ambiguous';
     }
     if (sawCandidate) return 'ambiguous';
@@ -817,9 +898,12 @@ async function tryAiStep(page, snapshot, order, supplier, say, state) {
       text: snapshot.text.slice(0, 6000),
       elements: snapshot.elements.map((e) => ({
         ref: e.ref, tag: e.tag, type: e.type,
+        // Give the AI the whole card text, not just the element's own short
+        // label (an option radio's own text is often just its group name,
+        // e.g. "variant", which tells the AI nothing about the package).
         text: e.tag === 'select' && Array.isArray(e.options) && e.options.length
           ? ('select options: ' + e.options.join(' | ')).slice(0, 240)
-          : e.text.slice(0, 160),
+          : (e.cardText || e.text).slice(0, 160),
         placeholder: e.placeholder, selected: e.selected,
       })),
     });
